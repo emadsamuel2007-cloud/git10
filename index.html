@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة عماد صموئيل لمتابعة المدرسة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background: #f0f4f8; margin: 0; padding: 20px; }
+        .hidden { display: none !important; }
+        .chk-box { width: 24px; height: 24px; border: 2px solid #94a3b8; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; color: transparent; transition: 0.2s; margin: 0 auto; background: white; }
+        .chk-box.checked { background: #10b981; border-color: #059669; color: white; transform: scale(1.1); }
+        
+        .print-only { display: none; }
+        
+        @media print {
+            @page { size: A4 portrait; margin: 10mm; }
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; padding: 0; font-size: 13px; }
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            .print-flex { display: flex !important; justify-content: space-between; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid black; padding: 4px; text-align: center; font-size: 12px; }
+            .signatures { margin-top: 30px !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= 1. شاشة التفعيل ================= -->
+    <div id="licenseScreen" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 z-50 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-bold mb-2 text-gray-800">تفعيل النظام</h2>
+            <p class="text-gray-500 mb-6">الرجاء إدخال كود التفعيل المخصص لمدرستكم.</p>
+            <textarea id="licenseInput" class="w-full p-3 border rounded-xl mb-4 text-center text-sm tracking-widest focus:ring-2 focus:ring-yellow-500 h-24" placeholder="ضع كود التفعيل هنا..."></textarea>
+            <button onclick="activateLicense()" class="w-full bg-yellow-500 text-white p-3 rounded-xl font-bold hover:bg-yellow-600 text-lg">تفعيل</button>
+            <p id="licenseError" class="text-red-500 mt-3 hidden font-semibold">كود التفعيل غير صحيح!</p>
+        </div>
+    </div>
+
+    <!-- ================= 2. شاشة القفل (تسجيل الدخول) ================= -->
+    <div id="loginScreen" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 z-50 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center">
+            <h2 class="text-2xl font-bold mb-2 text-gray-800">البرنامج محمي</h2>
+            <p class="text-gray-500 mb-6">الرجاء إدخال كلمة مرور المدير للدخول</p>
+            <input type="password" id="passwordInput" onkeydown="if(event.key==='Enter') tryLogin()" class="w-full p-3 border rounded-xl mb-4 text-center text-2xl tracking-widest focus:ring-2 focus:ring-blue-500" placeholder="••••">
+            <button onclick="tryLogin()" class="w-full bg-blue-600 text-white p-3 rounded-xl font-bold hover:bg-blue-700 text-lg">دخول</button>
+            <p id="loginError" class="text-red-500 mt-3 hidden font-semibold">كلمة المرور غير صحيحة!</p>
+        </div>
+    </div>
+
+    <!-- ================= التطبيق الرئيسي ================= -->
+    <div id="mainApp" class="max-w-6xl mx-auto hidden">
+        
+        <div class="bg-gradient-to-l from-indigo-800 to-blue-600 p-4 text-white flex justify-between items-center no-print mb-6 rounded-xl shadow-lg">
+            <div class="flex items-center gap-3">
+                <img id="headerLogo" src="" class="w-12 h-12 object-contain hidden bg-white rounded-full p-1">
+                <h1 class="text-xl md:text-2xl font-extrabold">منظومة عماد صموئيل لمتابعة المدرسة</h1>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="showView('homeView')" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg font-bold">🏠 الرئيسية</button>
+                <button onclick="openOwnerTools()" id="ownerTabBtn" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-bold hidden">👑 المالك</button>
+            </div>
+        </div>
+
+        <div class="p-6 md:p-8 bg-white rounded-2xl shadow-xl">
+            
+            <div id="homeView">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-extrabold text-gray-800 mb-2">مرحباً بك في منظومة المتابعة</h2>
+                    <p id="schoolNameDisplay" class="text-lg text-indigo-600 font-bold"></p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-3xl mx-auto">
+                    <button onclick="newEntry()" class="bg-blue-50 hover:bg-blue-100 border-2 border-blue-200 p-8 rounded-2xl shadow-sm transition">
+                        <div class="text-4xl mb-2">📝</div><h3 class="text-xl font-bold text-blue-800">تسجيل متابعة جديد</h3>
+                    </button>
+                    <button onclick="showView('logView'); renderLog()" class="bg-green-50 hover:bg-green-100 border-2 border-green-200 p-8 rounded-2xl shadow-sm transition">
+                        <div class="text-4xl mb-2">📊</div><h3 class="text-xl font-bold text-green-800">السجل المجمع</h3>
+                    </button>
+                    <button onclick="showView('importView')" class="bg-yellow-50 hover:bg-yellow-100 border-2 border-yellow-200 p-8 rounded-2xl shadow-sm transition">
+                        <div class="text-4xl mb-2">⚙️</div><h3 class="text-xl font-bold text-yellow-800">الإعدادات والاستيراد</h3>
+                    </button>
+                </div>
+            </div>
+
+            <div id="entryView" class="hidden">
+                <h2 class="text-2xl font-bold mb-6 text-blue-800 text-center no-print">استمارة متابعة المدرس</h2>
+                
+                <div id="printArea">
+                    <div class="text-center mb-4 print-only">
+                        <img id="printLogo" src="" class="w-20 h-20 object-contain mx-auto mb-2">
+                        <h1 style="font-size: 18px; font-weight: bold;">منظومة عماد صموئيل لمتابعة المدرسة</h1>
+                        <p id="printSchoolName" style="font-size: 14px;"></p>
+                        <hr style="border: 1px solid black; margin-top: 10px;">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 bg-gray-50 p-4 rounded-xl border no-print">
+                        <div><label class="block text-sm font-bold mb-1">التاريخ</label><input type="date" id="entryDate" class="w-full p-2 border rounded-lg"></div>
+                        <div><label class="block text-sm font-bold mb-1">اسم المدرس</label><select id="entryTeacher" class="w-full p-2 border rounded-lg bg-white"></select></div>
+                        <div><label class="block text-sm font-bold mb-1">المادة</label><select id="entrySubject" class="w-full p-2 border rounded-lg bg-white"></select></div>
+                        <div><label class="block text-sm font-bold mb-1">الفصل</label><select id="entryClass" class="w-full p-2 border rounded-lg bg-white"></select></div>
+                        <div><label class="block text-sm font-bold mb-1">الحصة</label><input type="text" id="entryPeriod" class="w-full p-2 border rounded-lg" placeholder="مثال: الأولى"></div>
+                        <div><label class="block text-sm font-bold mb-1">عنوان الدرس</label><input type="text" id="entryLesson" class="w-full p-2 border rounded-lg"></div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-4 mb-6 print-only">
+                        <div><strong>اليوم: </strong><span id="printDay"></span></div>
+                        <div><strong>التاريخ: </strong><span id="printDate"></span></div>
+                        <div><strong>المدرس: </strong><span id="printTeacher"></span></div>
+                        <div><strong>المادة: </strong><span id="printSubject"></span></div>
+                        <div><strong>الفصل: </strong><span id="printClass"></span></div>
+                        <div><strong>الدرس: </strong><span id="printLesson"></span></div>
+                    </div>
+
+                    <table class="w-full border-collapse border rounded-lg overflow-hidden mb-6">
+                        <thead class="bg-indigo-800 text-white">
+                            <tr>
+                                <th class="p-3 border text-right">عناصر المتابعة</th>
+                                <th class="p-3 border w-16">4</th>
+                                <th class="p-3 border w-16">3</th>
+                                <th class="p-3 border w-16">2</th>
+                                <th class="p-3 border w-16">1</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trackingBody"></tbody>
+                    </table>
+
+                    <div class="mb-6 no-print">
+                        <label class="block text-lg font-bold mb-2 text-blue-900">التوصيات والملاحظات</label>
+                        <textarea id="entryNotes" class="w-full p-3 border-2 rounded-lg h-24" placeholder="اكتب التوصيات والملاحظات هنا..."></textarea>
+                    </div>
+
+                    <div class="mb-6 print-only">
+                        <h3 class="text-lg font-bold mb-2 text-blue-900">التوصيات والملاحظات:</h3>
+                        <div id="printNotes" class="w-full p-3 border-2 border-black min-h-[80px] text-right"></div>
+                    </div>
+
+                    <div class="flex justify-between items-center bg-blue-50 p-4 rounded-xl no-print">
+                        <div class="text-xl font-extrabold text-blue-900">الدرجة النهائية: <span id="totalScore">0</span> / 32</div>
+                        <div class="flex gap-2">
+                            <button id="printBtn" onclick="printEntry()" class="bg-gray-500 text-white px-6 py-3 rounded-lg font-bold hover:bg-gray-600 no-print">🖨️ طباعة</button>
+                            <button id="unlockBtn" onclick="unlockForEdit()" class="hidden bg-yellow-500 text-white px-6 py-3 rounded-lg font-bold hover:bg-yellow-600 no-print">🔓 فتح التعديل</button>
+                            <button id="saveBtn" onclick="saveAndSend()" class="bg-green-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-green-700 text-lg no-print">💾 حفظ وإرسال</button>
+                        </div>
+                    </div>
+                    
+                    <div class="text-xl font-extrabold text-blue-900 mt-4 print-only">
+                        الدرجة النهائية: <span id="printTotalScore"></span> / 32
+                    </div>
+
+                    <div class="signatures print-flex mt-20 print-only">
+                        <div class="text-center font-bold">
+                            <p>توقيع المعلم</p>
+                            <div style="border-top: 2px solid black; width: 200px; margin-top: 40px;"></div>
+                        </div>
+                        <div class="text-center font-bold">
+                            <p>مدير المدرسة</p>
+                            <p id="printManagerName" style="margin-bottom: 20px; text-decoration: underline;"></p>
+                            <div style="border-top: 2px solid black; width: 200px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="logView" class="hidden">
+                <h2 class="text-2xl font-bold mb-6 text-green-800 text-center">السجل المجمع للمتابعات</h2>
+                <div class="flex justify-center gap-4 mb-6 no-print">
+                    <button onclick="exportToExcel()" class="bg-green-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-green-700">📥 تصدير Excel</button>
+                    <button onclick="window.print()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700">🖨️ طباعة الكشف</button>
+                </div>
+                <div class="overflow-x-auto rounded-lg border">
+                    <table class="w-full text-center border-collapse">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-2 border">م</th><th class="p-2 border">التاريخ</th><th class="p-2 border">اليوم</th>
+                                <th class="p-2 border">المدرس</th><th class="p-2 border">المادة</th><th class="p-2 border">الفصل</th><th class="p-2 border">الحصة</th>
+                                <th class="p-2 border">الدرجة</th><th class="p-2 border no-print">عرض</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="importView" class="hidden">
+                <h2 class="text-2xl font-bold mb-6 text-yellow-800 text-center">الإعدادات واستيراد البيانات</h2>
+                
+                <div class="max-w-md mx-auto bg-yellow-50 p-6 rounded-xl border-2 border-yellow-200 space-y-4 mb-8">
+                    <h3 class="font-bold text-lg text-center">بيانات المدرسة</h3>
+                    <div><label class="block font-bold mb-1">اسم المدرسة</label><input type="text" id="schoolNameInput" class="w-full p-2 border rounded-lg"></div>
+                    <div><label class="block font-bold mb-1">اسم الإدارة</label><input type="text" id="adminNameInput" class="w-full p-2 border rounded-lg"></div>
+                    <div><label class="block font-bold mb-1">اسم مدير المدرسة</label><input type="text" id="managerNameInput" class="w-full p-2 border rounded-lg"></div>
+                    <div><label class="block font-bold mb-1">شعار المدرسة (لوجو)</label><input type="file" id="logoInput" accept="image/*" class="w-full p-2 border rounded-lg"></div>
+                    <hr class="border-yellow-300">
+                    <div><label class="block font-bold mb-1">تغيير كلمة المرور</label><input type="password" id="passInput" class="w-full p-2 border rounded-lg" placeholder="اتركه فارغاً لعدم التغيير"></div>
+                    <button onclick="saveSettings()" class="w-full bg-yellow-600 text-white p-3 rounded-lg font-bold hover:bg-yellow-700">حفظ الإعدادات</button>
+                </div>
+
+                <div class="max-w-md mx-auto bg-blue-50 p-6 rounded-xl border-2 border-blue-200 space-y-4 mb-8">
+                    <h3 class="font-bold text-lg text-center">استيراد القوائم (إكسيل)</h3>
+                    <input type="file" id="importFileInput" accept=".xlsx, .xls" class="w-full p-2 border rounded-lg">
+                    <div id="importStatus" class="text-center font-bold hidden"></div>
+                </div>
+
+                <div class="max-w-md mx-auto bg-green-50 p-6 rounded-xl border-2 border-green-200 space-y-4 mb-8">
+                    <h3 class="font-bold text-lg text-center">النسخ الاحتياطي والاستعادة</h3>
+                    <button onclick="backupData()" class="w-full bg-green-600 text-white p-3 rounded-lg font-bold hover:bg-green-700">📤 تحميل نسخة احتياطية</button>
+                    <div class="border-t border-green-200 pt-4">
+                        <label class="block font-bold mb-1">📥 استعادة نسخة احتياطية</label>
+                        <input type="file" id="restoreFileInput" accept=".json" class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+
+                <!-- قسم مسح البيانات (إعادة الضبط للبيع) -->
+                <div class="max-w-md mx-auto bg-red-50 p-6 rounded-xl border-2 border-red-200 space-y-4">
+                    <h3 class="font-bold text-lg text-center text-red-700">مسح وإعادة ضبط المصنع</h3>
+                    <p class="text-sm text-gray-600 text-center">سيتم مسح جميع المتابعات والإعدادات نهائياً لتكون نظيفة وجاهزة لبيعها لعميل جديد. (يتطلب كلمة مرور المدير)</p>
+                    <button onclick="wipeData()" class="w-full bg-red-600 text-white p-3 rounded-lg font-bold hover:bg-red-700">🗑️ مسح جميع البيانات</button>
+                </div>
+            </div>
+
+            <div id="successView" class="hidden text-center py-10">
+                <img id="successLogo" src="" class="w-32 h-32 object-contain mx-auto mb-6 hidden bg-white rounded-full p-2 shadow-lg">
+                <div class="text-6xl mb-4">✅</div>
+                <h2 class="text-3xl font-extrabold text-green-600 mb-4">تم الحفظ والإرسال بنجاح!</h2>
+                <button onclick="showView('homeView')" class="bg-blue-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-blue-700">العودة للرئيسية</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة المالك (توليد الأكواد) -->
+    <div id="ownerModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-40 flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4">مولد أكواد البيع (للمالك)</h3>
+            <select id="licenseDays" class="w-full p-2 border rounded-lg mb-3">
+                <option value="2">نسخة تجريبية (يومان)</option>
+                <option value="90">اشتراك 3 أشهر (90 يوم)</option>
+                <option value="365">اشتراك سنة (365 يوم)</option>
+            </select>
+            <button onclick="generateKey()" class="w-full bg-green-600 text-white p-3 rounded-lg font-bold mb-2">توليد الكود</button>
+            <textarea id="generatedKey" class="w-full p-2 border-2 border-dashed border-green-400 rounded-lg text-center font-bold text-green-700 bg-white h-20" readonly placeholder="الكود سيظهر هنا"></textarea>
+            <button onclick="document.getElementById('ownerModal').classList.add('hidden')" class="w-full mt-2 bg-gray-300 text-gray-700 p-2 rounded-lg font-bold">إغلاق</button>
+        </div>
+    </div>
+
+    <script>
+        // ===== متغيرات الحماية والمالك =====
+        const OWNER_MASTER_KEY = "EMAD-OWNER"; // كلمة سر المالك السرية
+        let isLoggedIn = false;
+        let isOwnerLoggedIn = false;
+
+        // ===== متغيرات البرنامج =====
+        let appPassword = localStorage.getItem('fu_pass') || '1234';
+        let settings = JSON.parse(localStorage.getItem('fu_settings')) || { school: '', admin: '', manager: '', logo: '' };
+        let allRecords = JSON.parse(localStorage.getItem('fu_records')) || [];
+        let dropdowns = JSON.parse(localStorage.getItem('fu_dropdowns')) || { teachers: [], subjects: [], classes: [] };
+        let currentEntryId = null;
+        let isLocked = false;
+
+        const criteria = [
+            "دفتر التحضير", "سجل الدرجات", "مطابقة الدرجات مع كراسات التلاميذ",
+            "متابعة الضعاف", "الالتزام بالتطبيقات", "التقييمات الأسبوعية",
+            "طريقة العرض", "الالتزام بمخرجات الدرس"
+        ];
+
+        function showView(viewId) {
+            ['homeView', 'entryView', 'logView', 'importView', 'successView'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            document.getElementById(viewId).classList.remove('hidden');
+            window.scrollTo(0, 0);
+        }
+        
+        function show(id) { document.getElementById(id).style.display = 'flex'; document.getElementById(id).classList.remove('hidden'); }
+        function hide(id) { document.getElementById(id).style.display = 'none'; document.getElementById(id).classList.add('hidden'); }
+
+        // ===== نظام التفعيل =====
+        function checkLicense() {
+            if (localStorage.getItem('fu_is_owner') === 'true') return true;
+            const expiry = localStorage.getItem('fu_license_expiry');
+            if (!expiry) return false;
+            if (new Date() > new Date(expiry)) { localStorage.removeItem('fu_license_expiry'); return false; }
+            return true;
+        }
+        function encodeBase64(str) { return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, (m, p1) => String.fromCharCode('0x' + p1))); }
+        function decodeBase64(str) { return decodeURIComponent(atob(str).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')); }
+        function activateLicense() {
+            const input = document.getElementById('licenseInput').value.trim();
+            if (input === OWNER_MASTER_KEY) {
+                localStorage.setItem('fu_is_owner', 'true');
+                location.reload(); return;
+            }
+            try {
+                const decoded = decodeBase64(input).split('').reverse().join('');
+                const parts = decoded.split('|');
+                if (parts.length === 2 && parts[0].startsWith("FU-LIC-")) {
+                    const expiry = parts[0].replace("FU-LIC-", "");
+                    if (new Date(expiry) > new Date()) {
+                        localStorage.setItem('fu_license_expiry', expiry);
+                        alert(`تم التفعيل بنجاح! صالح حتى: ${expiry}`); location.reload();
+                    } else { document.getElementById('licenseError').classList.remove('hidden'); }
+                } else { document.getElementById('licenseError').classList.remove('hidden'); }
+            } catch (e) { document.getElementById('licenseError').classList.remove('hidden'); }
+        }
+
+        // ===== تسجيل الدخول =====
+        function tryLogin() {
+            const input = document.getElementById('passwordInput').value;
+            if (input === appPassword || input === OWNER_MASTER_KEY) {
+                isLoggedIn = true;
+                isOwnerLoggedIn = (input === OWNER_MASTER_KEY);
+                document.getElementById('loginError').classList.add('hidden');
+                checkAuth();
+            } else { document.getElementById('loginError').classList.remove('hidden'); }
+        }
+
+        function checkAuth() {
+            if (!checkLicense()) { show('licenseScreen'); hide('loginScreen'); hide('mainApp'); return; }
+            hide('licenseScreen');
+            if (isLoggedIn) { hide('loginScreen'); show('mainApp'); initApp(); } 
+            else { show('loginScreen'); hide('mainApp'); }
+        }
+
+        function openOwnerTools() { 
+            if (!isOwnerLoggedIn && localStorage.getItem('fu_is_owner') !== 'true') { alert('هذه اللوحة للمالك فقط.'); return; }
+            document.getElementById('ownerModal').classList.remove('hidden'); 
+        }
+        function generateKey() {
+            const days = parseInt(document.getElementById('licenseDays').value);
+            const expiryDate = new Date(); expiryDate.setDate(expiryDate.getDate() + days);
+            const rawStr = `FU-LIC-${expiryDate.toISOString().split('T')[0]}|SCHOOL`;
+            document.getElementById('generatedKey').value = encodeBase64(rawStr.split('').reverse().join(''));
+        }
+
+        // ===== مسح البيانات (إعادة الضبط) =====
+        function wipeData() {
+            let pass = prompt("لإتمام مسح جميع البيانات، أدخل كلمة مرور المدير:");
+            if (pass === appPassword || pass === OWNER_MASTER_KEY) {
+                if (confirm("هل أنت متأكد؟ سيتم مسح كل المتابعات والإعدادات نهائياً!")) {
+                    localStorage.removeItem('fu_records');
+                    localStorage.removeItem('fu_settings');
+                    localStorage.removeItem('fu_dropdowns');
+                    localStorage.removeItem('fu_pass');
+                    // لا نمسح الترخيص حتى لا يُغلق البرنامج على المالك
+                    alert("تم مسح البيانات بنجاح. سيتم إعادة تشغيل النظام كأنه جديد.");
+                    location.reload();
+                }
+            } else {
+                alert("كلمة مرور خاطئة! لا يمكنك مسح البيانات.");
+            }
+        }
+
+        function getArabicDay(dateStr) {
+            if(!dateStr) return '';
+            const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+            const d = new Date(dateStr);
+            return days[d.getDay()];
+        }
+
+        function saveSettings() {
+            settings.school = document.getElementById('schoolNameInput').value;
+            settings.admin = document.getElementById('adminNameInput').value;
+            settings.manager = document.getElementById('managerNameInput').value;
+            
+            const logoFile = document.getElementById('logoInput').files[0];
+            if (logoFile) {
+                const reader = new FileReader();
+                reader.onload = function(e) { 
+                    settings.logo = e.target.result; 
+                    localStorage.setItem('fu_settings', JSON.stringify(settings)); 
+                    updateUI(); 
+                };
+                reader.readAsDataURL(logoFile);
+            } else {
+                localStorage.setItem('fu_settings', JSON.stringify(settings));
+                updateUI();
+            }
+
+            const newPass = document.getElementById('passInput').value;
+            if (newPass) { appPassword = newPass; localStorage.setItem('fu_pass', appPassword); }
+            
+            alert("تم حفظ الإعدادات بنجاح!");
+            showView('homeView');
+        }
+
+        function updateUI() {
+            document.getElementById('schoolNameDisplay').innerText = settings.school;
+            document.getElementById('printSchoolName').innerText = settings.school;
+            document.getElementById('printManagerName').innerText = settings.manager || 'مدير المدرسة';
+            if (settings.logo) {
+                document.getElementById('headerLogo').src = settings.logo;
+                document.getElementById('headerLogo').classList.remove('hidden');
+                document.getElementById('successLogo').src = settings.logo;
+                document.getElementById('successLogo').classList.remove('hidden');
+                document.getElementById('printLogo').src = settings.logo;
+            }
+        }
+
+        function populateDropdowns() {
+            function fillSelect(id, arr) {
+                let sel = document.getElementById(id);
+                sel.innerHTML = '<option value="">-- اختر --</option>';
+                arr.forEach(v => sel.innerHTML += `<option value="${v}">${v}</option>`);
+            }
+            fillSelect('entryTeacher', dropdowns.teachers);
+            fillSelect('entrySubject', dropdowns.subjects);
+            fillSelect('entryClass', dropdowns.classes);
+        }
+
+        function newEntry() {
+            currentEntryId = null;
+            isLocked = false;
+            populateDropdowns();
+            document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('entryPeriod').value = '';
+            document.getElementById('entryLesson').value = '';
+            document.getElementById('entryNotes').value = '';
+            
+            const tbody = document.getElementById('trackingBody');
+            tbody.innerHTML = '';
+            criteria.forEach(function(c) {
+                tbody.innerHTML += '<tr class="border-b hover:bg-gray-50">' +
+                    '<td class="p-3 border text-right font-semibold">' + c + '</td>' +
+                    '<td class="p-3 border"><div class="chk-box" data-score="4" onclick="checkRow(this)">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box" data-score="3" onclick="checkRow(this)">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box" data-score="2" onclick="checkRow(this)">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box" data-score="1" onclick="checkRow(this)">✓</div></td>' +
+                '</tr>';
+            });
+            document.getElementById('totalScore').innerText = '0';
+            document.getElementById('saveBtn').classList.remove('hidden');
+            document.getElementById('printBtn').classList.remove('hidden');
+            document.getElementById('unlockBtn').classList.add('hidden');
+            enableForm(true);
+            showView('entryView');
+        }
+
+        function checkRow(element) {
+            if (isLocked) return;
+            let row = element.parentElement.parentElement;
+            row.querySelectorAll('.chk-box').forEach(function(box) { box.classList.remove('checked'); });
+            element.classList.add('checked');
+            calculateTotal();
+        }
+
+        function calculateTotal() {
+            let total = 0;
+            document.querySelectorAll('#trackingBody .chk-box.checked').forEach(function(box) {
+                total += parseInt(box.getAttribute('data-score'));
+            });
+            document.getElementById('totalScore').innerText = total;
+        }
+
+        function enableForm(enable) {
+            document.querySelectorAll('#entryView input, #entryView select, #entryView textarea').forEach(function(inp) { inp.disabled = !enable; });
+            document.querySelectorAll('#entryView .chk-box').forEach(function(box) { 
+                box.style.cursor = enable ? 'pointer' : 'not-allowed'; 
+            });
+        }
+
+        function saveAndSend() {
+            if (!document.getElementById('entryTeacher').value) { alert("من فضلك اختر المدرس"); return; }
+            
+            let scores = [];
+            let total = 0;
+            document.querySelectorAll('#trackingBody tr').forEach(function(row) {
+                let checkedBox = row.querySelector('.chk-box.checked');
+                let score = checkedBox ? parseInt(checkedBox.getAttribute('data-score')) : 0;
+                scores.push(score);
+                total += score;
+            });
+
+            let record = {
+                id: currentEntryId || 'rec_' + Date.now(),
+                date: document.getElementById('entryDate').value,
+                teacher: document.getElementById('entryTeacher').value,
+                subject: document.getElementById('entrySubject').value,
+                class: document.getElementById('entryClass').value,
+                period: document.getElementById('entryPeriod').value,
+                lesson: document.getElementById('entryLesson').value,
+                notes: document.getElementById('entryNotes').value,
+                scores: scores,
+                total: total,
+                locked: true
+            };
+
+            if (currentEntryId) {
+                let idx = allRecords.findIndex(function(r) { return r.id === currentEntryId; });
+                allRecords[idx] = record;
+            } else {
+                allRecords.push(record);
+            }
+            localStorage.setItem('fu_records', JSON.stringify(allRecords));
+            updateUI();
+            showView('successView');
+        }
+
+        function unlockForEdit() {
+            let pass = prompt("أدخل كلمة مرور المدير لفتح التعديل:");
+            if (pass === appPassword || pass === OWNER_MASTER_KEY) {
+                isLocked = false;
+                enableForm(true);
+                document.getElementById('saveBtn').classList.remove('hidden');
+                document.getElementById('unlockBtn').classList.add('hidden');
+            } else { alert("كلمة مرور خاطئة!"); }
+        }
+
+        function printEntry() {
+            let dateVal = document.getElementById('entryDate').value;
+            document.getElementById('printDay').innerText = getArabicDay(dateVal);
+            document.getElementById('printDate').innerText = dateVal;
+            document.getElementById('printTeacher').innerText = document.getElementById('entryTeacher').value;
+            document.getElementById('printSubject').innerText = document.getElementById('entrySubject').value;
+            document.getElementById('printClass').innerText = document.getElementById('entryClass').value;
+            document.getElementById('printLesson').innerText = document.getElementById('entryLesson').value;
+            document.getElementById('printTotalScore').innerText = document.getElementById('totalScore').innerText;
+            document.getElementById('printNotes').innerText = document.getElementById('entryNotes').value;
+            window.print();
+        }
+
+        function renderLog() {
+            const tbody = document.getElementById('logBody');
+            if (allRecords.length === 0) { tbody.innerHTML = '<tr><td colspan="9" class="p-4 text-center text-gray-500">لا توجد متابعات مسجلة</td></tr>'; return; }
+            tbody.innerHTML = allRecords.map(function(r, i) {
+                return '<tr class="border-b hover:bg-gray-50">' +
+                    '<td class="p-2 border">' + (i+1) + '</td>' +
+                    '<td class="p-2 border">' + r.date + '</td>' +
+                    '<td class="p-2 border">' + getArabicDay(r.date) + '</td>' +
+                    '<td class="p-2 border font-semibold">' + r.teacher + '</td>' +
+                    '<td class="p-2 border">' + r.subject + '</td>' +
+                    '<td class="p-2 border">' + (r.class||'-') + '</td>' +
+                    '<td class="p-2 border">' + r.period + '</td>' +
+                    '<td class="p-2 border font-bold text-blue-600">' + r.total + ' / 32</td>' +
+                    '<td class="p-2 border no-print"><button onclick="viewRecord(\'' + r.id + '\')" class="bg-indigo-500 text-white px-3 py-1 rounded text-xs">عرض/تعديل</button></td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        function viewRecord(id) {
+            let r = allRecords.find(function(x) { return x.id === id; });
+            if(!r) return;
+            currentEntryId = r.id;
+            isLocked = true;
+            populateDropdowns();
+            
+            document.getElementById('entryDate').value = r.date;
+            document.getElementById('entryTeacher').value = r.teacher;
+            document.getElementById('entrySubject').value = r.subject;
+            document.getElementById('entryClass').value = r.class || '';
+            document.getElementById('entryPeriod').value = r.period;
+            document.getElementById('entryLesson').value = r.lesson;
+            document.getElementById('entryNotes').value = r.notes || '';
+            
+            const tbody = document.getElementById('trackingBody');
+            tbody.innerHTML = '';
+            criteria.forEach(function(c, i) {
+                let score = r.scores[i] || 0;
+                tbody.innerHTML += '<tr class="border-b">' +
+                    '<td class="p-3 border text-right font-semibold">' + c + '</td>' +
+                    '<td class="p-3 border"><div class="chk-box ' + (score==4?'checked':'') + '" data-score="4">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box ' + (score==3?'checked':'') + '" data-score="3">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box ' + (score==2?'checked':'') + '" data-score="2">✓</div></td>' +
+                    '<td class="p-3 border"><div class="chk-box ' + (score==1?'checked':'') + '" data-score="1">✓</div></td>' +
+                '</tr>';
+            });
+            document.getElementById('totalScore').innerText = r.total;
+            
+            enableForm(false);
+            document.getElementById('saveBtn').classList.add('hidden');
+            document.getElementById('printBtn').classList.remove('hidden');
+            document.getElementById('unlockBtn').classList.remove('hidden');
+            showView('entryView');
+        }
+
+        function exportToExcel() {
+            if (allRecords.length === 0) return alert("لا توجد بيانات للتصدير");
+            let data = allRecords.map(function(r, i) {
+                return {
+                    'م': i+1, 'التاريخ': r.date, 'اليوم': getArabicDay(r.date), 'المدرس': r.teacher, 'المادة': r.subject,
+                    'الفصل': r.class, 'الحصة': r.period, 'عنوان الدرس': r.lesson,
+                    'دفتر التحضير': r.scores[0], 'سجل الدرجات': r.scores[1], 'مطابقة الكراسات': r.scores[2],
+                    'متابعة الضعاف': r.scores[3], 'التطبيقات': r.scores[4], 'التقييمات': r.scores[5],
+                    'طريقة العرض': r.scores[6], 'مخرجات الدرس': r.scores[7],
+                    'التوصيات': r.notes || '', 'الدرجة النهائية': r.total
+                };
+            });
+            let ws = XLSX.utils.json_to_sheet(data);
+            let wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "سجل المتابعات");
+            XLSX.writeFile(wb, "منظومة_متابعة_المدرسين.xlsx");
+        }
+
+        document.getElementById('importFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const st = document.getElementById('importStatus');
+            st.classList.remove('hidden'); st.innerText = 'جاري المعالجة...'; st.style.color = 'blue';
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                    const sheet = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+                    
+                    let teachers = new Set(), subjects = new Set(), classes = new Set();
+                    rows.forEach(row => {
+                        const keys = Object.keys(row);
+                        keys.forEach(k => {
+                            const lk = k.toLowerCase();
+                            if (lk.includes('مدرس') || lk.includes('معلم')) teachers.add(String(row[k]).trim());
+                            if (lk.includes('مادة') || lk.includes('المواد')) subjects.add(String(row[k]).trim());
+                            if (lk.includes('فصل') || lk.includes('فصول')) classes.add(String(row[k]).trim());
+                        });
+                    });
+
+                    dropdowns = {
+                        teachers: Array.from(teachers).filter(Boolean),
+                        subjects: Array.from(subjects).filter(Boolean),
+                        classes: Array.from(classes).filter(Boolean)
+                    };
+                    localStorage.setItem('fu_dropdowns', JSON.stringify(dropdowns));
+                    
+                    st.innerHTML = '✅ تم الاستيراد بنجاح!';
+                    st.style.color = 'green';
+                    e.target.value = '';
+                } catch (err) {
+                    st.innerHTML = 'خطأ: ' + err.message;
+                    st.style.color = 'red';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function backupData() {
+            let backup = {
+                settings: settings,
+                records: allRecords,
+                dropdowns: dropdowns,
+                adminPass: localStorage.getItem('fu_pass') || '1234'
+            };
+            let dataStr = JSON.stringify(backup);
+            let blob = new Blob([dataStr], { type: "application/json" });
+            let url = URL.createObjectURL(blob);
+            let a = document.createElement('a');
+            a.href = url;
+            a.download = "نسخة_احتياطية_منظومة_المتابعة.json";
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('restoreFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    let backup = JSON.parse(e.target.result);
+                    if (backup.settings) { settings = backup.settings; localStorage.setItem('fu_settings', JSON.stringify(settings)); }
+                    if (backup.records) { allRecords = backup.records; localStorage.setItem('fu_records', JSON.stringify(allRecords)); }
+                    if (backup.dropdowns) { dropdowns = backup.dropdowns; localStorage.setItem('fu_dropdowns', JSON.stringify(dropdowns)); }
+                    if (backup.adminPass) { localStorage.setItem('fu_pass', backup.adminPass); }
+                    alert("تم استعادة البيانات بنجاح! سيتم تحديث الصفحة.");
+                    location.reload();
+                } catch(err) {
+                    alert("ملف النسخة الاحتياطية غير صالح.");
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        function initApp() { 
+            document.getElementById('schoolNameInput').value = settings.school;
+            document.getElementById('adminNameInput').value = settings.admin;
+            document.getElementById('managerNameInput').value = settings.manager;
+            
+            updateUI(); 
+            if (isOwnerLoggedIn || localStorage.getItem('fu_is_owner') === 'true') {
+                document.getElementById('ownerTabBtn').classList.remove('hidden');
+            }
+            showView('homeView'); 
+        }
+        
+        // بدء تشغيل النظام
+        checkAuth();
+    </script>
+</body>
+</html>
